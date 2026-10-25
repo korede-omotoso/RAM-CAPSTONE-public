@@ -1,0 +1,26 @@
+* CMOS inverter - basic transient
+.option post
+.param vdd=1.8
+
+* Power supply
+Vdd  vdd  0  DC vdd
+
+* Input pulse
+Vin  in   0  PULSE(0 vdd 1n 0.1n 0.1n 5n 10n)
+
+* PMOS pull-up
+M1  out  in  vdd  vdd  PMOD W=2u L=0.18u
+
+* NMOS pull-down
+M2  out  in  0    0    NMOD W=1u L=0.18u
+
+* Load capacitance
+CL  out  0  10f
+
+* Simple Level-1 models
+.model NMOD NMOS (LEVEL=1 VTO=0.4 KP=120u GAMMA=0.4 PHI=0.7)
+.model PMOD PMOS (LEVEL=1 VTO=-0.4 KP=60u GAMMA=0.4 PHI=0.7)
+
+.tran 0.01n 20n
+.print tran V(in) V(out)
+.end

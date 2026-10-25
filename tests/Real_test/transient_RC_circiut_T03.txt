@@ -1,0 +1,8 @@
+* RC transient response
+.option post
+V1 in 0 PULSE(0 5 0 1n 1n 10u 20u)
+R1 in out 1k
+C1 out 0 1n
+.tran 0.1u 50u
+.print tran V(in) V(out)
+.end

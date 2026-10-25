@@ -1,0 +1,16 @@
+* Inverter using external model file
+.option post accurate
+.include "/path/to/models.sp"
+.lib "/path/to/tech.lib" TT
+
+.param vdd=1.8
+Vdd  vdd  0  DC vdd
+Vin  in   0  PULSE(0 vdd 0.5n 0.1n 0.1n 2n 5n)
+
+M1  out  in  vdd  vdd  pch W=2u L=0.18u
+M2  out  in  0    0    nch W=1u L=0.18u
+CL  out  0  10f
+
+.tran 0.01n 10n
+.print tran V(out)
+.end
