@@ -1,9 +1,0 @@
-* DC sweep of a voltage source
-.option post
-V1 in 0 DC 0
-R1 in out 1k
-R2 out 0 1k
-.dc V1 0 5 0.1
-.print dc V(out) I(V1)
-.plot dc V(out)
-.end
