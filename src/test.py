@@ -1,7 +1,7 @@
 import Read
 import SPICE
 
-
+# I need a a 
 
 netlist,library_of_nodes,setup_parameters, components_to_remember = Read.reading_file("inputs/AC_Circuit_P69.sp")
 print(library_of_nodes)

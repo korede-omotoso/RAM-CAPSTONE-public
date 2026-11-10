@@ -8,10 +8,13 @@ from pathlib import Path
 NUMBERS_ONLY = str.maketrans("","",string.ascii_letters)
 LETTERS_ONLY = str.maketrans("", "", string.digits + ".+-")
 MULTIPLIERS = {
+    "T": 1e12,
     "G": 1e9,
     "M": 1e6,
-    "k": 1000,
+    "k": 1e3,
+    "p": 1e-12,
     "n": 1e-9,
+    "u": 1e-6,
     "m": 1e-3,
     "" : 1,
 
@@ -106,6 +109,21 @@ def period(net,nodes,line,setup,later): # needs to be changes
             setup.append(S_start)
             setup.append(S_end)
             setup.append(S_step)
+        elif splits[0].lower()== ".tran":
+            setup.append(".tran")
+
+            T_start = float(splits[4].translate(NUMBERS_ONLY)) 
+            T_end   = float(splits[3].translate(NUMBERS_ONLY))
+            T_step  = float(splits[2].translate(NUMBERS_ONLY))
+            units_start = splits[4].translate(LETTERS_ONLY)
+            units_end = splits[3].translate(LETTERS_ONLY)
+            units_step = splits[2].translate(LETTERS_ONLY)
+            T_start = float(T_start * MULTIPLIERS[units_start])
+            T_end = float(T_end * MULTIPLIERS[units_end])
+            T_step = float(T_step * MULTIPLIERS[units_step])
+            setup.append(T_step)
+            setup.append(T_end)
+            setup.append(T_start)
 
 
 def mutal_inductance(net,nodes,line,setup,later):

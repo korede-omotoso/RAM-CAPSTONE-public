@@ -56,6 +56,12 @@ def make_matrix(netlist,library_of_nodes, components_to_remember):
 
 
     matrices = [G,C,b]
+    """
+    I need a if check that if there is non-leaner components
+    
+    
+    """
+    
     # Needs to retun a dictioanry of the all the unknown variables
     return (matrices, library_of_nodes)
 
@@ -144,7 +150,26 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes, results_file_name):
                 writer.writerows(rows)
 
 
-        #case ".trans":
+        case ".trans":
+            T_start = setup_parameters[3]
+            T_end = setup_parameters[2]
+            T_step = setup_parameters[1]
+            
+            write_header = not file_name.exists() or file_name.stat().st_size == 0
+            with open(file_name, "a", newline="") as f:
+                writer = csv.writer(f)
+                if write_header: # ensure that the header is only written once so you can revisit the file
+                    header = [f" {i} ({lib_nodes.get(i)[1]})" for i in lib_nodes]
+                    writer.writerow(header)
+                n_points = int(round((T_end - T_start)/T_step))
+                A = G + C / T_step
+                LU, piv = torch.linalg.lu_factor(A)
+
+                
+            
+
+
+
 
            
     
@@ -153,7 +178,7 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes, results_file_name):
 
 
 
-
+# to print tensors
 
 def print_matrix(name, M, row_labels=None, col_labels=None, fmt="{:.4g}"):
     """Pretty-print a 2D complex matrix (torch tensor or list)."""
