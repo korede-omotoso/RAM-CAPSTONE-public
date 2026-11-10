@@ -1,4 +1,4 @@
-import string
+
 
 """
 
@@ -17,7 +17,7 @@ y = j'
 def stamp_resistor(comp,G,C,b,Nodes,comps): # N = current_modified_node
     i = comp.node1
     j = comp.node2
-    val = comp.value
+    val = 1/comp.value
 
     
     G[i,i] += val
@@ -40,7 +40,7 @@ def stamp_inductor (comp,G,C,b,nodes,comps):
     i = comp.node1
     j = comp.node2
     val = comp.value
-    N = nodes.get("I_"+comp.name)
+    N = nodes.get("I_"+comp.name)[0]
     G[i,N] += 1
     G[N,i] += 1
     C[N,N] -= val
@@ -51,8 +51,9 @@ def stamp_inductor (comp,G,C,b,nodes,comps):
 def stamp_volt_source(comp,G,C,b,nodes,comps):
     i = comp.node1
     j = comp.node2
-    N = nodes.get("I_"+comp.name)
-    val = comp.DC_value
+    N = nodes.get("I_"+comp.name)[0]
+    val = comp.value
+    G[i,N] += 1
     G[N,i] += 1
     b[N] += val
     G[j,N] -= 1
@@ -60,7 +61,7 @@ def stamp_volt_source(comp,G,C,b,nodes,comps):
 def stamp_current_source(comp,G,C,b,nodes,comps):
     i = comp.node1 
     j = comp.node2 
-    val = comp.DC_value
+    val = comp.value
     b[i] += val
     b[j] -= val
 
@@ -69,7 +70,7 @@ def stamp_voltage_controlled_voltage_source(comp,G,C,b,nodes,comps):
     j = comp.node2 
     x = comp.control_node1 
     y = comp.control_node2 
-    N = nodes.get("I_"+comp.name)
+    N = nodes.get("I_"+comp.name)[0]
     gain = comp.gain
     G[i,N] += 1
     G[j,N] -= 1
@@ -100,7 +101,7 @@ def stamp_current_controlled_current_source(comp,G,C,b,nodes,comps):
     j = comp.node2
     x = comp.control_node1
     y = comp.control_node2
-    N = nodes.get("I_"+comp.name)
+    N = nodes.get("I_"+comp.name)[0]
     gain = comp.gain
     G[i,N] += gain
     G[j,N] -= gain
@@ -114,8 +115,8 @@ def stamp_current_controlled_volatage_source(comp,G,C,b,nodes,comps):
     j = comp.node2
     x = comp.control_node1 
     y = comp.control_node2 
-    N1 = nodes.get("I_" + comp.name + "_1")
-    N2 = nodes.get("I_" + comp.name + "_2")
+    N1 = nodes.get("I_" + comp.name + "_1")[0]
+    N2 = nodes.get("I_" + comp.name + "_2")[0]
     gain = comp.gain
     G[i,N2] += 1
     G[j,N2] -= 1
@@ -134,8 +135,8 @@ def stamp_mutual_inductor(comp,G,C,b,nodes,comps):
     b = induct1.node2
     c = induct2.node1
     d = induct2.node2
-    N1 = nodes.get("I_" + comp.name + "_1")
-    N2 = nodes.get("I_" + comp.name + "_2")
+    N1 = nodes.get("I_" + comp.name + "_1")[0]
+    N2 = nodes.get("I_" + comp.name + "_2")[0]
     mutual = comp.mutual
     G[a,N1] += 1
     G[b,N1] -= 1

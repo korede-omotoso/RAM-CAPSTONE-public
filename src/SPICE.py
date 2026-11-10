@@ -1,12 +1,11 @@
 # src/SPICE.py
 
-import linkedlist
-import components
-from .Stamp import STAMPS
+
+from Stamp import STAMPS
 import torch
 import string
+from pathlib import Path
 import csv
-import Read
 import math
 
 # constants aren't used anymore
@@ -28,19 +27,19 @@ MULTIPLIERS = {
 #  This function take a netlist and returns the matrices G, C, and b, 
 #  a library of components of all
 #  maybe a list of nodes not sure yet
-def make_matrix(file_name):
+def make_matrix(netlist,library_of_nodes, components_to_remember):
    
     # I later want to change this so it reads folders at a time and not files
 
-    netlist,library_of_nodes,setup_parameters, components_to_remember = Read.reading_file(file_name)
+    
     # this opens the file and makes the linked list
     components_to_remember = {}
     size = len(library_of_nodes)
     # GX + sCX = b
-    G = torch.tensor.zeros((size,size))
-    C = torch.tensor.zeros((size,size))
+    G = torch.zeros((size,size))
+    C = torch.zeros((size,size))
     #f = torch.tensor.zeros((size,size)) will be added later
-    b = torch.tensor.zeros(size)
+    b = torch.zeros(size)
     
     for comp in netlist:
         stamp = STAMPS.get(comp.name.translate(LETTERS_ONLY))
@@ -49,22 +48,18 @@ def make_matrix(file_name):
         stamp(comp,G,C,b,library_of_nodes,components_to_remember)
         
     # the following code removes ground from all matrices to removes the need to check for node being GND
-    G = torch.tensor.delete(G,0,axis=0)  # removes (row 0)          
-    G = torch.tensor.delete(G,0,axis=1)  # removes (col 0) 
-    C = torch.tensor.delete(C,0,axis=0)  # removes (row 0)  
-    C = torch.tensor.delete(C,0,axis=1)  # removes (col 0)
-    b = torch.tensor.delete(b,0,axis=0)  # removes (index 0)
+    G = G[1:,1:]
+    C = C[1:,1:]
+    b = b[1:]
+    library_of_nodes.pop("0")
 
 
-    print(G)
-    print(C)
-    print(b)
 
     matrices = [G,C,b]
     # Needs to retun a dictioanry of the all the unknown variables
-    return (matrices,setup_parameters, components_to_remember, library_of_nodes)
+    return (matrices, library_of_nodes)
 
-def data_calculation(G, C, b, setup_parameters, results_file_name): 
+def data_calculation(G, C, b, setup_parameters,lib_nodes, results_file_name): 
     """
     the way this works is you give the matracies, the operation mode, and the frequency
     it solves the X matrix and then writes the results to a csv that we eiter make the folder or update 
@@ -74,62 +69,84 @@ def data_calculation(G, C, b, setup_parameters, results_file_name):
     Sweep intakes a list of 3 values [start, stop, step] and solves the X matrix for each frequency and writes it to the csv.
 
     """
+    
 
     
  
-    file_name = results_file_name # this is file_path_out
+    file_name = Path(__file__).parent / results_file_name # this is file_path_out
 
-    match operation_mode:
+    match setup_parameters[0]:
          
          
-        case "AC": 
+        case ".ac": 
+            graph_mode = setup_parameters[1] # only doing lin for now
+            n_points = setup_parameters[2]
+            f_start = setup_parameters[3]
+            f_end = setup_parameters[4]
 
+            
+            write_header = not file_name.exists() or file_name.stat().st_size == 0
+
+           
+
+            with open(file_name, "a", newline="") as f:
                 
-            write_header = not file_name.exists() or file_name.stat().st_size == 0
-            with open(file_name, "a", newline="") as f:
-                writer = csv.writer(f)
-                    
-                if write_header: # ensure that the header is only written once so you can revisit the file
-                    header = ["frequency"] + [f"n{i+1}" for i in range(b.size)]
-                    writer.writerow(header)
-                for freq in frequency:
-                    Omega = complex(0,freq*math.pi*2)
-                    X = torch.tensor.linalg.solve(G+C*Omega,b)
-                    writer.writerow([freq, *X])
-
-        case "DC":
-            X = torch.tensor.linalg.solve(G,b)
-            write_header = not file_name.exists() or file_name.stat().st_size == 0
-            with open(file_name, "a", newline="") as f:
-                writer = csv.writer(f)
-                if write_header: # ensure that the header is only written once so you can revisit the file
-                    header = [f"n{i+1}" for i in range(b.size)]
-                    writer.writerow(header)
-                writer.writerow([*X])
-        case "SWEEP":
-
                 
-            f_start = frequency[0]
-            f_stop  = frequency[1]
-            f_step  = frequency[2]
+                writer = csv.writer(f)
+                if write_header: # ensure that the header is only written once so you can revisit the file
+                    header = ["frequency"] + [f" {i} ({lib_nodes.get(i)[1]})" for i in lib_nodes]
+                    writer.writerow(header)
+                freqs = torch.linspace(f_start,f_end,n_points)
+                omegas = 1.0j* 2*math.pi * freqs.to(torch.complex128)
+                # Chnages them so allow complex numbers
+                # G and b don't need this but might aswell to keep it consistent
+                G = G.to(torch.complex128)
+                C = C.to(torch.complex128)
+                b = b.to(torch.complex128)
 
-            n_points = int(round((f_stop - f_start) / f_step)) + 1
+                A = G.unsqueeze(0) + C.unsqueeze(0) * omegas.view(-1,1,1)
+                labels = list(lib_nodes.keys())   # ["0", "n2", "I_V1", "n1", "I_L1", "n3", "I_L2"]
 
+                print_matrix("C", C, row_labels=labels, col_labels=labels)
+                print_matrix("G", G, row_labels=labels, col_labels=labels)
 
+                X = torch.linalg.solve(A,b.expand(n_points, -1).unsqueeze(-1)).squeeze(-1)
+                rows = [[freq, *unknowns] for freq, unknowns in zip(freqs.tolist(), X.tolist())]
+                writer.writerows(rows)
+
+        case ".dc":
+            S_start = setup_parameters[2]
+            S_end = setup_parameters[3]
+            S_step = setup_parameters[4]
             write_header = not file_name.exists() or file_name.stat().st_size == 0
 
             with open(file_name, "a", newline="") as f:
                 writer = csv.writer(f)
                 if write_header: # ensure that the header is only written once so you can revisit the file
-                    header = ["frequency"] + [f"n{i+1}" for i in range(b.size)]
+                    header = [f" {i} ({lib_nodes.get(i)[1]})" for i in lib_nodes]
                     writer.writerow(header)
 
-                for freq in torch.tensor.linspace(f_start, f_stop, n_points):
-                    Omega = complex(0,freq*math.pi*2)
-                    X = torch.tensor.linalg.solve(G+C*Omega,b)
-                    writer.writerow([freq, *X])
+                S_sweep = torch.arange(S_start, S_end + S_step / 2, S_step)
+                n_points = S_sweep.numel()
+                
+                print(f" The b matrix = {b}")
+                print(f" The DC sweep{S_sweep}")
+                B = b.expand(n_points,-1).unsqueeze(-1).clone()
+                labels = list(lib_nodes.keys())   # ["0", "n2", "I_V1", "n1", "I_L1", "n3", "I_L2"]
+                print_matrix("G", G, row_labels=labels, col_labels=labels)
+            
+                B[:,(lib_nodes.get("I_"+(setup_parameters[1]))[0]) -1 ,0] = S_sweep
+                
+                A = G.unsqueeze(0).expand(n_points,-1,-1)
 
-    
+                X = torch.linalg.solve(A,B).squeeze(-1)
+                rows = [unknowns for unknowns in X.tolist()]
+                writer.writerows(rows)
+
+
+        #case ".trans":
+
+           
     
 
      
@@ -138,7 +155,39 @@ def data_calculation(G, C, b, setup_parameters, results_file_name):
 
 
 
+def print_matrix(name, M, row_labels=None, col_labels=None, fmt="{:.4g}"):
+    """Pretty-print a 2D complex matrix (torch tensor or list)."""
+    if hasattr(M, "tolist"):
+        M = M.tolist()
+    # Force real if all imag parts are zero, for cleaner display
+    def cell(z):
+        z = complex(z)
+        if abs(z.imag) < 1e-15:
+            return fmt.format(z.real)
+        return f"{z.real:.3g}{z.imag:+.3g}j"
 
+    n_rows = len(M)
+    n_cols = len(M[0]) if n_rows else 0
+    if row_labels is None:
+        row_labels = [f"r{i}" for i in range(n_rows)]
+    if col_labels is None:
+        col_labels = [f"c{j}" for j in range(n_cols)]
+
+    cells = [[cell(M[i][j]) for j in range(n_cols)] for i in range(n_rows)]
+    # column widths
+    widths = [max(len(str(col_labels[j])), max(len(cells[i][j]) for i in range(n_rows)))
+              for j in range(n_cols)]
+    row_w = max(len(str(r)) for r in row_labels)
+
+    print(f"\n=== {name} ===")
+    # header
+    header = " " * (row_w + 2) + "  ".join(str(col_labels[j]).rjust(widths[j]) for j in range(n_cols))
+    print(header)
+    print(" " * (row_w + 2) + "  ".join("-" * widths[j] for j in range(n_cols)))
+    for i in range(n_rows):
+        line = f"{str(row_labels[i]).rjust(row_w)} | " + "  ".join(cells[i][j].rjust(widths[j]) for j in range(n_cols))
+        print(line)
+    print()
 
 
 
