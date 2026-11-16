@@ -1,3 +1,5 @@
+import math
+
 """
 
 This file holds the Netlist format 
@@ -47,6 +49,34 @@ class basic_source(Component): # this is not implemented yet but It migth need i
         self.value = value
         self.AC_mag = AC_mag
         self.AC_phase = AC_phase
+
+class diodes(Component):
+    def __init__(self, name, node1, node2,IS=0,N=1,vt=25.86e-3):
+        super().__init__(name, node1, node2)
+        self.IS = IS
+        self.N = N
+        self.vt = vt
+        self.V_guess = 0.7
+        self.gd = 0
+        self.Id = 0
+        self.Ieq = 0
+              
+        
+    def calc_gd(self,Vd):
+
+        self.gd = (self.IS/(self.N*self.vt))*(math.e**(Vd/(self.N*self.vt)))
+        return self.gd
+    def calc_Id(self,Vd):
+        self.Id = self.IS*(math.e**(Vd/(self.N*self.vt))-1)
+        return  self.Id
+    def calc_Ieq(self,gd,Vd,Id):
+        self.Ieq = Id - Vd * gd
+        return self.Ieq
+        
+class MODEL(Component):
+    def __init__(self, name, node1, node2, MODEL_NAME):
+        super().__init__(name, node1, node2)
+        self.MODEL_NAME = MODEL_NAME
 
     
 

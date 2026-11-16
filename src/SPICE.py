@@ -1,8 +1,12 @@
 # src/SPICE.py
 
-
+import newton_iterations as new_it
 from Stamp import STAMPS
 import torch
+import torch.nn as nn 
+import torch.nn.functional as Func
+import torch.optim as optim
+from torch.utils.data import dataloader, TensorDataset
 import string
 from pathlib import Path
 import csv
@@ -27,7 +31,7 @@ MULTIPLIERS = {
 #  This function take a netlist and returns the matrices G, C, and b, 
 #  a library of components of all
 #  maybe a list of nodes not sure yet
-def make_matrix(netlist,library_of_nodes, components_to_remember):
+def make_matrix(netlist,library_of_nodes, components_to_remember,non_linear_components):
    
     # I later want to change this so it reads folders at a time and not files
 
@@ -36,16 +40,16 @@ def make_matrix(netlist,library_of_nodes, components_to_remember):
     components_to_remember = {}
     size = len(library_of_nodes)
     # GX + sCX = b
+    
     G = torch.zeros((size,size))
     C = torch.zeros((size,size))
-    #f = torch.tensor.zeros((size,size)) will be added later
     b = torch.zeros(size)
     
     for comp in netlist:
         stamp = STAMPS.get(comp.name.translate(LETTERS_ONLY))
         if stamp is None:
             raise ValueError(f"Unknown component type: {comp.name}")
-        stamp(comp,G,C,b,library_of_nodes,components_to_remember)
+        stamp(comp,G,C,b,non_linear_components,library_of_nodes,components_to_remember,)
         
     # the following code removes ground from all matrices to removes the need to check for node being GND
     G = G[1:,1:]
@@ -65,7 +69,7 @@ def make_matrix(netlist,library_of_nodes, components_to_remember):
     # Needs to retun a dictioanry of the all the unknown variables
     return (matrices, library_of_nodes)
 
-def data_calculation(G, C, b, setup_parameters,lib_nodes, results_file_name): 
+def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, results_file_name,components_to_remember): 
     """
     the way this works is you give the matracies, the operation mode, and the frequency
     it solves the X matrix and then writes the results to a csv that we eiter make the folder or update 
@@ -86,7 +90,7 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes, results_file_name):
          
         case ".ac": 
             graph_mode = setup_parameters[1] # only doing lin for now
-            n_points = setup_parameters[2]
+            n_points = int(setup_parameters[2])
             f_start = setup_parameters[3]
             f_end = setup_parameters[4]
 
@@ -121,10 +125,13 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes, results_file_name):
                 writer.writerows(rows)
 
         case ".dc":
+            source = components_to_remember.get(setup_parameters[1])
             S_start = setup_parameters[2]
             S_end = setup_parameters[3]
             S_step = setup_parameters[4]
             write_header = not file_name.exists() or file_name.stat().st_size == 0
+            if non_linear_components.__len__() > 0: is_newton = True
+            else: is_newton = False
 
             with open(file_name, "a", newline="") as f:
                 writer = csv.writer(f)
@@ -137,33 +144,62 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes, results_file_name):
                 
                 print(f" The b matrix = {b}")
                 print(f" The DC sweep{S_sweep}")
-                B = b.expand(n_points,-1).unsqueeze(-1).clone()
+                
                 labels = list(lib_nodes.keys())   # ["0", "n2", "I_V1", "n1", "I_L1", "n3", "I_L2"]
                 print_matrix("G", G, row_labels=labels, col_labels=labels)
-            
-                B[:,(lib_nodes.get("I_"+(setup_parameters[1]))[0]) -1 ,0] = S_sweep
-                
-                A = G.unsqueeze(0).expand(n_points,-1,-1)
+ 
+                if(is_newton):
+                    for S_val in S_sweep:
 
-                X = torch.linalg.solve(A,B).squeeze(-1)
-                rows = [unknowns for unknowns in X.tolist()]
-                writer.writerows(rows)
+                        b[lib_nodes.get("I_" + setup_parameters[1])[0] - 1] = S_val
+                        X = torch.linalg.solve(G,b)
+                        X, converged = new_it.newton_slove(non_linear_components,lib_nodes,G , b, X)
+                        if converged:
+                            writer.writerows([X.tolist()])
+                        else: 
+                            writer.writerow(["did not converge"])
+                else:
+                    B = b.expand(n_points,-1).unsqueeze(-1).clone()
+                    B[:,(lib_nodes.get("I_"+(setup_parameters[1]))[0]) -1 ,0] = S_sweep                  
+                    A = G.unsqueeze(0).expand(n_points,-1,-1)
+                    X = torch.linalg.solve(A,B).squeeze(-1)
+                    rows = [unknowns for unknowns in X.tolist()]
+                    writer.writerows(rows)
+
+
+
 
 
         case ".trans":
-            T_start = setup_parameters[3]
+            Complex_param = setup_parameters[0]
+            try:
+                T_start = setup_parameters[3]
+            except IndexError:
+                T_start = 0
             T_end = setup_parameters[2]
             T_step = setup_parameters[1]
-            
-            write_header = not file_name.exists() or file_name.stat().st_size == 0
-            with open(file_name, "a", newline="") as f:
-                writer = csv.writer(f)
-                if write_header: # ensure that the header is only written once so you can revisit the file
-                    header = [f" {i} ({lib_nodes.get(i)[1]})" for i in lib_nodes]
-                    writer.writerow(header)
-                n_points = int(round((T_end - T_start)/T_step))
-                A = G + C / T_step
-                LU, piv = torch.linalg.lu_factor(A)
+            match Complex_param[0]:
+                case "SIN": 
+                    freq = Complex_param[3]
+                    V_offset = Complex_param[1]
+                    V_amplitude  = Complex_param[2]
+                    
+                    write_header = not file_name.exists() or file_name.stat().st_size == 0
+                    with open(file_name, "a", newline="") as f:
+                        writer = csv.writer(f)
+                        if write_header: # ensure that the header is only written once so you can revisit the file
+                            header = [f" {i} ({lib_nodes.get(i)[1]})" for i in lib_nodes]
+                            writer.writerow(header)
+                        n_points = int(round((T_end - T_start)/T_step))
+                        
+                        
+                        b[lib_nodes.get("I_" + setup_parameters[1])[0] - 1] = S_val
+                        X = torch.linalg.solve(G,b)
+                        X, converged = new_it.newton_slove(non_linear_components,lib_nodes,G , b, X)
+                        if converged:
+                            writer.writerows([X.tolist()])
+                        else: 
+                            writer.writerow(["did not converge"])
 
                 
             

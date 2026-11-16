@@ -6,7 +6,7 @@
  
 
 
-V1 n2 0 AC 1
+V1 n2 0 AC 1 
 R1 n1 0 1k
 C1 n1 0 100n
 L1 n1 n2 10m 
