@@ -1,0 +1,5 @@
+1- pulse and sin for transient Analysis
+ - models
+2- Diodes / newton Iteration
+3- plots
+

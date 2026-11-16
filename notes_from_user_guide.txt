@@ -1,0 +1,7 @@
+p.X is acutal page
+
+p.63 uses a tree rather then a linked list  
+p.100 is where the syntax for all the stamps are for the .sp file
+p.460 probe statements
+p.255 diode equations
+p.162 active elemets
