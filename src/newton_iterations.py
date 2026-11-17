@@ -1,51 +1,64 @@
 import torch
 
-# only works with 
-def newton_slove(non_linear_components, lib_of_node, G, b, X):
+# only works with diodes
+def slove(non_linear_components, lib_of_node, G, b, X):
     tolerence = 1e-6 
     max_iter = 100
 
 
 
     X = X.clone()
-    for it in range(max_iter):
-        G_it = G.clone()
-        b_it = b.clone()
+    G_it = G.clone()
+    b_it = b.clone()
 
+
+    #could add an index to make ground in X
+    for it in range(max_iter):
         for comp in non_linear_components:
             i = comp.node1 - 1              
             j = comp.node2 - 1
+            
+        
+            Vi = X[i]
+            Vj = X[j] if j >= 0 else 0.0
+            comp.V_guess = Vi - Vj  
+            
 
-            if it == 0:
-                Vd = comp.V_guess           
-            else:
-                Vi = X[i] if i >= 0 else 0.0
-                Vj = X[j] if j >= 0 else 0.0
-                Vd = Vi - Vj
+            comp.calc_Ieq(comp.calc_gd(comp.V_guess), comp.V_guess, comp.calc_Id(comp.V_guess)) 
 
-            comp.V_guess = Vd              
-
-            gd  = comp.calc_gd(Vd)
-            Id  = comp.calc_Id(Vd)
-            Ieq = comp.calc_Ieq(gd, Vd, Id) 
-
-            if i >= 0:
-                G_it[i, i] += gd
-                b_it[i]    -= Ieq
+            
+            G_it[i, i] += comp.gd
+            b_it[i]    -= comp.Ieq
             if j >= 0:
-                G_it[j, j] += gd
-                b_it[j]    += Ieq
-            if i >= 0 and j >= 0:
-                G_it[i, j] -= gd
-                G_it[j, i] -= gd
+                G_it[j, j] += comp.gd
+                b_it[j]    += comp.Ieq
+                G_it[i, j] -= comp.gd
+                G_it[j, i] -= comp.gd
 
         try:
             X_new = torch.linalg.solve(G_it, b_it)
         except RuntimeError:
-            return X, False
-
+            raise RuntimeError("did not converge")
+        
         if (X_new - X).abs().max().item() < tolerence:
             return X_new, True
         X = X_new
+    
+        for comp in non_linear_components:
+            i = comp.node1 - 1              
+            j = comp.node2 - 1          
+
+            G_it[i, i] -= comp.gd
+            b_it[i]    += comp.Ieq
+            if j >= 0:
+                G_it[j, j] -= comp.gd
+                b_it[j]    -= comp.Ieq
+                G_it[i, j] += comp.gd
+                G_it[j, i] += comp.gd
+
+
 
     return X, False
+
+
+

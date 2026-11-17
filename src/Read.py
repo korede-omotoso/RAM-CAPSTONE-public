@@ -41,6 +41,7 @@ def complex_source(net,nodes,line,setup,later,non_linear,models):
     
     """
     complex_parameters.append(splits[3])
+    complex_parameters.append(splits[0])
     for i in range(len(splits[4:])):
         value = float(splits[i+4].translate(NUMBERS_ONLY))
         units = splits[i+4].translate(LETTERS_ONLY)
@@ -279,6 +280,7 @@ def  build_models(models,netlist,comps_for_later):
 
 
 def reading_file(file_name):
+
     netlist = linkedlist.LinkedList()
     non_linear_components = linkedlist.LinkedList()
     models = linkedlist.LinkedList()
@@ -286,15 +288,17 @@ def reading_file(file_name):
     nodes = { "0": [0,"V"]} # Key = name of node, Value1 = index num, Value two is unit type
     setup_parameters = []
     comps_for_later.setdefault("PROBE", [0] )
+
     full_path = Path(__file__).parent / file_name
+
     with open(full_path,"r",encoding="utf-8-sig",newline="") as f:
         
         
         for raw in f:
             line = raw.strip()
+            #print(line) #debug
             if not line:
                 continue
-            #print(line)
             line_op = CASE.get(line[:1])
             if line_op == None:
                 print("no cases for " + line[:1])
@@ -305,8 +309,9 @@ def reading_file(file_name):
 
     
     build_models(models,netlist,comps_for_later)
-
+    #print(setup_parameters) #debug
     return netlist, nodes, setup_parameters, comps_for_later, non_linear_components
 
 
 
+#reading_file("inputs/tran_resy_diode_sin.sp")

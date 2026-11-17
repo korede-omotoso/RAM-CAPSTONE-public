@@ -20,6 +20,8 @@ class Component:
     @property
     def nodes(self):
         return [self.node1,self.node2]
+    def __str__(self):
+        return f"Component: Name: {self.name}, N+: {self.node1}, N-: {self.node2}"
 
 class Controlled(Component):
     def __init__(self,name,node1,node2,control_node1,control_node2,gain):
