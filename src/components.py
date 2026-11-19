@@ -22,7 +22,7 @@ class Component:
         return [self.node1,self.node2]
     def __str__(self):
         return f"Component: Name: {self.name}, N+: {self.node1}, N-: {self.node2}"
-
+    __repr__ = __str__  
 class Controlled(Component):
     def __init__(self,name,node1,node2,control_node1,control_node2,gain):
         super().__init__(name,node1,node2)
@@ -41,7 +41,10 @@ class Regular(Component):
 
 class MutualInductor(Component):
     def __init__(self, name, induct1, induct2, mutual):
-        super().__init__(name, induct1, induct2)
+        super().__init__(name, induct1, induct2)  
+        self.name = name
+        self.induct1 = induct1
+        self.induct2 = induct2
         self.mutual = mutual
 
 class basic_source(Component): # this is not implemented yet but It migth need it later
