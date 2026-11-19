@@ -37,7 +37,7 @@ def make_matrix(netlist,library_of_nodes, components_to_remember,non_linear_comp
 
     
     # this opens the file and makes the linked list
-    components_to_remember = {}
+
     size = len(library_of_nodes)
     # GX + sCX = b
     
@@ -49,7 +49,7 @@ def make_matrix(netlist,library_of_nodes, components_to_remember,non_linear_comp
         stamp = STAMPS.get(comp.name.translate(LETTERS_ONLY))
         if stamp is None:
             raise ValueError(f"Unknown component type: {comp.name}")
-        stamp(comp,G,C,b,non_linear_components,library_of_nodes,components_to_remember,)
+        stamp(comp,G,C,b,non_linear_components,library_of_nodes,components_to_remember)
         
     # the following code removes ground from all matrices to removes the need to check for node being GND
     G = G[1:,1:]
@@ -154,7 +154,7 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                 S_sweep = torch.arange(S_start, S_end + S_step / 2, S_step)
                 n_points = S_sweep.numel()
                 
-                print(f" The DC sweep{S_sweep}")
+                print(f" The DC sweep: {S_sweep}")
                 
                 labels = list(lib_nodes.keys())   # ["0", "n2", "I_V1", "n1", "I_L1", "n3", "I_L2"]
                 print_matrix("G", G, row_labels=labels, col_labels=labels)
@@ -165,16 +165,16 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
 
                         b[source_node] += S_val
                         X = torch.linalg.solve(G,b)
-                        X, converged = newton.slove_dc(non_linear_components,lib_nodes,G , b, X)
+                        X, converged = newton.slove(non_linear_components,lib_nodes,G , b, X)
                         if converged:
                             print(f" The b matrix = {b}")
                             writer.writerows([X.tolist()])
                         else: 
                             writer.writerow(["did not converge"])
-                        b[lib_nodes.get("I_" + setup_parameters[1])[0] - 1] -= S_val
+                        b[source_node] -= S_val
                 else:
                     B = b.expand(n_points,-1).unsqueeze(-1).clone()
-                    B[:,(source_node) -1 ,0] = S_sweep                  
+                    B[:,(source_node) ,0] = S_sweep                 
                     A = G.unsqueeze(0).expand(n_points,-1,-1)
                     X = torch.linalg.solve(A,B).squeeze(-1)
                     rows = [unknowns for unknowns in X.tolist()]
@@ -219,10 +219,12 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                         T_last = 0 
                         T_sweep = torch.arange(T_start,T_end + T_step/2, T_step)
                         n_points = int(round((T_end - T_start)/T_step))
-                        print(T_sweep)
+                        #print(T_sweep)
                         # force a dc analysis to start the transient
                         b[source_node] -= source.value
                         b[source_node] += S_offset # T_last is zero so sin is 0 
+                        print(b)
+                        print(G)
                         X_last = torch.linalg.solve(G,b)
                         
                         X_last, dc_test = newton.slove(non_linear_components,lib_nodes,G,b,X_last)
@@ -245,8 +247,12 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                             b[source_node]-= S_val
                             X_last = X
                             T_last = T_val
-                        
-                       
+                case _:
+                    print(f"This tranient setup doesn't exist {transient_type}")
+                    raise TypeError
+        case _:
+            print(f"This analysis type doesen't exist {analysis_type}")
+            raise TypeError
 
 
 

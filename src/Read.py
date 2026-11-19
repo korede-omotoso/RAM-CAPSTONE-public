@@ -63,7 +63,9 @@ def regular_comp(net,nodes,line,setup,later,non_linear,models):
     new_component = components.Regular(splits[0],nodes[splits[1]][0],nodes[splits[2]][0],value)
     if line.startswith("L"):
         nodes.setdefault(("I_" + splits[0]),[len(nodes),"A"])
-    net.append(new_component)
+        net.appendleft(new_component)
+    else:
+        net.append(new_component)
 
 def controlled_comp(net,nodes,line,setup,later,non_linear,models):
     splits = line.split() # splis = [ "Name of componant","node+" , "node-","control_node+", "control_node-", value]
@@ -201,14 +203,14 @@ def diode_comp(net,nodes,line,setup,later,non_linear,models):
     
 
 
-def mutal_inductance(net,nodes,line,setup,later,non_linear,models):
+def mutual_inductance(net,nodes,line,setup,later,non_linear,models):
     splits = line.split()
     mutual = float(splits[3].translate(NUMBERS_ONLY))
     units = splits[3].translate(LETTERS_ONLY)
     mutual = float(mutual * MULTIPLIERS[units])
     later.setdefault(splits[1],splits[0])
     later.setdefault(splits[2],splits[0])
-    new_compoenet = components.MutalInductor(splits[0],splits[1],splits[2],mutual)
+    new_compoenet = components.MutualInductor(splits[0],splits[1],splits[2],mutual)
     net.append(new_compoenet)
 
 def models(net,nodes,line,setup,later,non_linear,models):
@@ -250,7 +252,7 @@ CASE = {
     "" : skip_line,
     " ": skip_line,
     ".": period,
-    "K" : mutal_inductance,
+    "K" : mutual_inductance,
     "V" : simple_source,
     "I" : simple_source,
     "D" : diode_comp,
@@ -309,9 +311,10 @@ def reading_file(file_name):
 
     
     build_models(models,netlist,comps_for_later)
+    #print(f"The later comps: {comps_for_later}" )#debug
+    #print(f"The netlist: {netlist}") #debug
     #print(setup_parameters) #debug
     return netlist, nodes, setup_parameters, comps_for_later, non_linear_components
 
 
 
-#reading_file("inputs/tran_resy_diode_sin.sp")

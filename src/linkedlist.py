@@ -48,3 +48,4 @@ class LinkedList:
             current = current.next
     def __str__(self):
         return f"LinkedList({list(self)})"
+        #    __repr__ = __str__  is needed to print structs

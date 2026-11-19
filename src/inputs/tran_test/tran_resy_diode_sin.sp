@@ -2,7 +2,7 @@
 * Pulse source drives a diode through a resistor
 * Shows turn-on, steady state, and reverse recovery
 
-V1 in 0 SIN(1 5 1k)
+V1 in 0 SIN(0 5 1k)
 R1 in out 1k
 D1 out 0 DMOD
 
