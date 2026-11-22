@@ -85,6 +85,10 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
     
  
     file_name = Path(__file__).parent / results_file_name # this is file_path_out
+    write_header = not file_name.exists() or file_name.stat().st_size == 0
+
+
+    is_newton = True if non_linear_components.__len__() > 0 else False
 
     if type(setup_parameters[0]) is str:
         analysis_type = setup_parameters[0]
@@ -102,7 +106,6 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
             f_end = setup_parameters[4]
 
             
-            write_header = not file_name.exists() or file_name.stat().st_size == 0
 
            
 
@@ -136,13 +139,11 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
             S_start = setup_parameters[2]
             S_end = setup_parameters[3]
             S_step = setup_parameters[4]
-            write_header = not file_name.exists() or file_name.stat().st_size == 0
-            if non_linear_components.__len__() > 0: is_newton = True
-            else: is_newton = False
+
             if source.name[0] == "V":
                 source_node = lib_nodes.get("I_" + source.name)[0] -1
             else:
-                source_node = source.node1 -1
+                source_node = source.node2 -1
             
 
             with open(file_name, "a", newline="") as f:
@@ -210,7 +211,7 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                     S_amplitude  = Complex_param[3]
                     
                     
-                    write_header = not file_name.exists() or file_name.stat().st_size == 0
+                    
                     with open(file_name, "a", newline="") as f:
                         writer = csv.writer(f)
                         if write_header: # ensure that the header is only written once so you can revisit the file
@@ -250,6 +251,40 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                 case _:
                     print(f"This tranient setup doesn't exist {transient_type}")
                     raise TypeError
+
+
+        case ".op":
+            with open(file_name, "a", newline="") as f:
+                writer = csv.writer(f)
+                if write_header: 
+                    header = ["Nodes", "Values", "Units"]
+                    writer.writerow(header)
+                X = torch.linalg.solve(G,b)
+                if is_newton:
+                    X, converged = newton.slove(non_linear_components,lib_nodes,G,b,X)
+                    if not converged:
+                        writer.writerow(["did not converge"])
+                        return
+                        
+
+               
+                    
+                print(G)
+                print(f" The b matrix = {b}")
+
+                X_list = X.tolist()
+                for name, index_type in lib_nodes.items():
+                    row = [ name, X_list[index_type[0]-1], index_type[1]]
+                    writer.writerow(row)
+                    
+
+
+
+            
+
+            
+
+        
         case _:
             print(f"This analysis type doesen't exist {analysis_type}")
             raise TypeError

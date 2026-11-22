@@ -237,6 +237,9 @@ def probe(net,nodes,line,setup,later,non_linear,models):
     current_probes.append(splits[2])
     later.update( PROBE= current_probes)
 
+def op_analysis(net,nodes,line,setup,later,non_linear,models):
+    setup.append(".op")
+
 
 
     
@@ -261,6 +264,7 @@ CASE = {
     ".DC" : dc_analysis,
     ".TRAN" : trans_analysis,
     ".PROBE": probe,
+    ".OP" : op_analysis,
 }
 
 
@@ -315,6 +319,5 @@ def reading_file(file_name):
     #print(f"The netlist: {netlist}") #debug
     #print(setup_parameters) #debug
     return netlist, nodes, setup_parameters, comps_for_later, non_linear_components
-
 
 

@@ -31,19 +31,22 @@ def runfile(folder_name, file_name):
     )
 
 
-FOLDER_NAME = "DC_test" 
-# write name of file or keep empty for folder if nothing happens you wrote it wrong
-only_one_file ="DC_mutual_test" 
+FOLDER_NAME = "OP_test" 
+only_one_file ="" # write name of one file or keep empty to run the folder, if nothing happens you misspelled something
 FOLDER_PATH = SCRIPT_DIR / "inputs" / FOLDER_NAME
 
 if not FOLDER_PATH.is_dir():
     raise SystemExit(f"Input folder not found: {FOLDER_PATH}\n(CWD was {os.getcwd()})")
-
+file_counter = 0
+files_ran = 0
 for entry in os.scandir(FOLDER_PATH):
+    file_counter += 1
     if entry.is_file() and entry.name.endswith(f"{only_one_file}.sp"):
         #try: 
+        files_ran += 1
         runfile(FOLDER_NAME, Path(entry.name).stem)
         # except Exception as e:
         #    traceback.print_exc() 
         #    continue
+print(f"In folder {FOLDER_NAME}, their are {file_counter} files and {files_ran} ran")
 #  The try except is to skip files while debugging 
