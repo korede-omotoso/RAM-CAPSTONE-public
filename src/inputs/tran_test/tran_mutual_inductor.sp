@@ -1,5 +1,5 @@
 * Transformer with mutual inductance
-V1 in 0 AC 1
+V1 in 0 sin 4 5 10k
 L1 in 0 10m
 L2 out 0 10m
 K1 L1 L2 0.99

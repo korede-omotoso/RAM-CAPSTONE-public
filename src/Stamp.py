@@ -61,7 +61,26 @@ def stamp_volt_source(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
     b[N] += val
     G[j,N] -= 1
     G[N,j] -= 1
+
+def rev_stamp_volt_source(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
+    i = comp.node1
+    j = comp.node2
+    N = nodes.get("I_"+comp.name)[0]
+    val = comp.value
+    G[i,N] -= 1
+    G[N,i] -= 1
+    b[N] -= val
+    G[j,N] += 1
+    G[N,j] += 1
+
 def stamp_current_source(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
+    i = comp.node1 
+    j = comp.node2 
+    val = comp.value
+    b[i] -= val
+    b[j] += val
+
+def rev_stamp_current_source(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
     i = comp.node1 
     j = comp.node2 
     val = comp.value
@@ -184,7 +203,8 @@ STAMPS = {
     "H" : stamp_current_controlled_volatage_source,
     "K" : stamp_mutual_inductor,
     "D" : stamp_diode,
-
+    "-V": rev_stamp_volt_source,
+    "-I" : rev_stamp_current_source,
 
     
 }

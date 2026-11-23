@@ -3,7 +3,7 @@
 * Secondary: L2 between node 2 and 0, loaded by R2
 
 V1  1  0   DC 10
-R1  1  3   1
+R1  1  3   1k
 L1  3  0   1m
 L2  2  0   4m
 R2  2  0   1k
