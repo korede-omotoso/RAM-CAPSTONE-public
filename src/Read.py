@@ -41,7 +41,9 @@ def transient_components(net,nodes,line,setup,later,non_linear_comp,transient_co
     
     
     """
-    if type(splits[4]) == str:
+    
+
+    if splits[4] in {"SIN", "PULSE", "EXP","PWL"}:
         p = 5
     else:
         p = 4 
@@ -238,6 +240,10 @@ def models(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     later.setdefault(splits[1],values)
     
     return
+
+def op_analysis(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
+    setup.append(".op")
+
 def probe(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     splits = line.split()
     
@@ -246,12 +252,6 @@ def probe(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     current_probes.append(splits[1])
     current_probes.append(splits[2])
     later.update( PROBE= current_probes)
-
-def op_analysis(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
-    setup.append(".op")
-
-
-
     
 CASE = {
     "R" : regular_comp,
@@ -305,7 +305,7 @@ def reading_file(file_name):
     
     nodes = { "0": [0,"V"]} # Key = name of node, Value1 = index num, Value two is unit type
     setup_parameters = []
-    comps_for_later.setdefault("PROBE", [0] )
+    comps_for_later.setdefault("PROBE", [])
 
     full_path = Path(__file__).parent / file_name
 

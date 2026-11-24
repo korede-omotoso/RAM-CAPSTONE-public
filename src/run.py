@@ -3,11 +3,11 @@ from pathlib import Path
 import traceback # for debugging 
 import Read
 import SPICE
-#import ploting # Only works when ran in terminal
+import ploting # Only works when ran in terminal
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-FOLDER_NAME = "IBM_test" 
-only_one_file = "ibmpg1t" # write name of one file or keep empty to run the folder, if nothing happens you misspelled something
+FOLDER_NAME = "tran_test" 
+only_one_file = "tran_resy_diode_sin" # write name of one file or keep empty to run the folder, if nothing happens you misspelled something
 
 def runfile(folder_name, file_name):
     netlist, library_of_nodes, setup_parameters, components_to_remember, transient_comps, non_linear_components  = \
@@ -53,8 +53,8 @@ for entry in os.scandir(FOLDER_PATH):
            #print(f"Broke on file: {entry.name}")
            #traceback.print_exc() 
            #continue
-#if len(only_one_file) != 0:
-    #ploting.plot_spice_results(SCRIPT_DIR / "outputs" / "OURSPICE" / FOLDER_NAME / f"{only_one_file}.csv", analysis_type)
+if only_one_file:
+    ploting.plot_spice_results(SCRIPT_DIR / "outputs" / "OURSPICE" / FOLDER_NAME / f"{only_one_file}.csv", analysis_type)
 if files_ran == 1:
     print(f"the ran file was {only_one_file}")
 print(f"In folder {FOLDER_NAME}, their are {file_counter} files and {files_ran} ran")
