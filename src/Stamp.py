@@ -174,19 +174,29 @@ def stamp_mutual_inductor(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
     C[N2,N1] -= mutual
     C[N2,N2] -= induct2.value
 
-def stamp_diode(comp,G,C,b,non_lin_comp,nodes,comps_to_remember_remember):
-    # i = comp.node1
-    # j = comp.node2
-    # gd = comp.calc_gd(comp.V_guess)
-    # Id = comp.calc_Id(comp.V_guess)
-    # Ieq = comp.calc_Ieq(gd,comp.V_guess,Id)
-    # G[i,i] += gd
-    # G[i,j] -= gd
-    # G[j,j] += gd
-    # G[j,i] -= gd
-    # b[i] -= Ieq
-    # b[j] += Ieq
-    non_lin_comp.append(comp)
+def stamp_diode(comp,G,b):
+    i = comp.node1
+    j = comp.node2
+    gd = comp.gd
+    Ieq = comp.Ieq
+    G[i,i] += gd
+    G[i,j] -= gd
+    G[j,j] += gd
+    G[j,i] -= gd
+    b[i] -= Ieq
+    b[j] += Ieq
+
+def rev_stamp_diode(comp,G,b):
+    i = comp.node1
+    j = comp.node2
+    gd = comp.gd
+    Ieq = comp.Ieq
+    G[i,i] -= gd
+    G[i,j] += gd
+    G[j,j] -= gd
+    G[j,i] += gd
+    b[i] += Ieq
+    b[j] -= Ieq
 
    
  
@@ -205,6 +215,7 @@ STAMPS = {
     "D" : stamp_diode,
     "-V": rev_stamp_volt_source,
     "-I" : rev_stamp_current_source,
+    "-D" : rev_stamp_diode
 
     
 }

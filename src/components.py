@@ -82,10 +82,13 @@ class Transient(Component):
         return self.value
    
     def PULSE(self, time):
-        V1, V2, TR, TF, PW, PER = self.values
+        V1, V2, TR, TD, TF, PW, PER = self.values
          
-        time = time % PER if PER > 0 else time 
+        time = time - TD % PER if PER > 0 else time 
 
+        if time < 0: # TD is this 0 because it has been subbed out already
+            self.value = V1
+            return self.value           
         if time < TR:
             self.value = V1 + (V2 - V1) * (time / TR) if TR else V2
             return self.value 

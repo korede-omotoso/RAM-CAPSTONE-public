@@ -8,7 +8,7 @@ from pathlib import Path
 # e and E are 10^x in python so there techinically numbers
 NUMBERS_ONLY = str.maketrans("","",string.ascii_letters.replace("e","").replace("E","")+"=")
 LETTERS_ONLY = str.maketrans("", "", string.digits + ".+-")
-REPLACE_PARENTHESES = str.maketrans("()","  ")
+REPLACE_PARENTHESES = str.maketrans("(),","   ")
 MULTIPLIERS = {
     "T": 1e12,
     "G": 1e9,
@@ -25,7 +25,7 @@ MULTIPLIERS = {
 }
 
 
-def transient_components(net,nodes,line,setup,later,transient_comps,models):
+def transient_components(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     complex_parameters = []
     splits = line.split() # splis = always assumes its (X, n+, n- ....) 
     nodes.setdefault(splits[1],[len(nodes),"V"])
@@ -41,12 +41,16 @@ def transient_components(net,nodes,line,setup,later,transient_comps,models):
     
     
     """
-    for i in range(len(splits[4:])):
-        value = float(splits[i+4].translate(NUMBERS_ONLY))
-        units = splits[i+4].translate(LETTERS_ONLY)
-        value = float (value * MULTIPLIERS[units])
+    if type(splits[4]) == str:
+        p = 5
+    else:
+        p = 4 
+    for i in range(len(splits[p:])):
+        value = float(splits[i+p].translate(NUMBERS_ONLY))
+        units = splits[i+p].translate(LETTERS_ONLY)
+        value = float (value * MULTIPLIERS.get(units,1))
         complex_parameters.append(value) 
-    new_component = components.Transient(splits[0],nodes[splits[1]][0],nodes[splits[2]][0],splits[3],complex_parameters)
+    new_component = components.Transient(splits[0],nodes[splits[1]][0],nodes[splits[2]][0],splits[p-1],complex_parameters)
 
     transient_comps.append(new_component)
 
@@ -54,14 +58,14 @@ def transient_components(net,nodes,line,setup,later,transient_comps,models):
 
 
 
-def regular_comp(net,nodes,line,setup,later,transient_comps,models):
+def regular_comp(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     splits = line.split() # splis = [ "Name of componant","node+" , "node-", value]
     
     nodes.setdefault(splits[1],[len(nodes),"V"])
     nodes.setdefault(splits[2],[len(nodes),"V"])
     value = float(splits[3].translate(NUMBERS_ONLY))
     units = splits[3].translate(LETTERS_ONLY)
-    value = float(value * MULTIPLIERS[units])
+    value = float(value * MULTIPLIERS.get(units,1))
     new_component = components.Regular(splits[0],nodes[splits[1]][0],nodes[splits[2]][0],value)
     if line.startswith("V") or line.startswith("L"):
         nodes.setdefault(("I_" + splits[0]),[len(nodes),"A"])
@@ -69,7 +73,7 @@ def regular_comp(net,nodes,line,setup,later,transient_comps,models):
     else:
         net.append(new_component)
 
-def controlled_comp(net,nodes,line,setup,later,transient_comps,models):
+def controlled_comp(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     splits = line.split() # splis = [ "Name of componant","node+" , "node-","control_node+", "control_node-", value]
         
     nodes.setdefault(splits[1],[len(nodes),"V"])
@@ -78,7 +82,7 @@ def controlled_comp(net,nodes,line,setup,later,transient_comps,models):
     nodes.setdefault(splits[4],[len(nodes),"V"])
     gain = float(splits[5].translate(NUMBERS_ONLY))
     units = splits[5].translate(LETTERS_ONLY)
-    gain = float(gain * MULTIPLIERS[units])
+    gain = float(gain * MULTIPLIERS.get(units,1))
     new_component = components.Controlled(splits[0],nodes[splits[1]][0],nodes[splits[2]][0],nodes[splits[3]][0],nodes[splits[4]][0],gain)
     net.append(new_component)
     if line.startswith("E") or line.startswith("F"):
@@ -87,22 +91,22 @@ def controlled_comp(net,nodes,line,setup,later,transient_comps,models):
         nodes.setdefault(("I_" + splits[0]+"_1"),[len(nodes),"A"])
         nodes.setdefault(("I_" + splits[0]+"_2"),[len(nodes),"A"])
 
-def simple_source(net,nodes,line,setup,later,transient_comps,models): # only DC and AC no stransient
+def simple_source(net,nodes,line,setup,later,non_linear_comp,transient_comps,models): # only DC and AC no stransient
     splits = line.split() # splis = always assumes its (V, n+, n- AC/DC, value) no AC and DC plus no phase
     if len(splits) == 4:
-        regular_comp(net,nodes,line,setup,later,transient_comps,models)
+        regular_comp(net,nodes,line,setup,later,non_linear_comp,transient_comps,models)
         return
     else:
         nodes.setdefault(splits[1],[len(nodes),"V"])
         nodes.setdefault(splits[2],[len(nodes),"V"])
         Vi = 4
         if (splits[3] not in {"AC", "DC"}):
-            transient_components(net,nodes,line,setup,later,transient_comps,models)
+            transient_components(net,nodes,line,setup,later,non_linear_comp,transient_comps,models)
             if splits[3] == "PWL": Vi = 5 
         else:
             value = float(splits[Vi].translate(NUMBERS_ONLY))
             units = splits[Vi].translate(LETTERS_ONLY)
-            value = float(value * MULTIPLIERS[units])
+            value = float(value * MULTIPLIERS.get(units,1))
             
             new_component = components.Regular(splits[0],nodes[splits[1]][0],nodes[splits[2]][0],value)
             net.append(new_component)
@@ -112,22 +116,22 @@ def simple_source(net,nodes,line,setup,later,transient_comps,models): # only DC 
     if line.startswith("V"):
         nodes.setdefault(("I_" + splits[0]),[len(nodes),"A"])
 
-def skip_line(net,nodes,line,setup,later,transient_comps,models):
+def skip_line(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     return
 
-def period(net,nodes,line,setup,later,transient_comps,models): # needs to be changes
+def period(net,nodes,line,setup,later,non_linear_comp,transient_comps,models): # needs to be changes
     
     if line.lower() == ".end":
        return
     else:
         splits = line.split()
         line_op = CASE.get(splits[0])
-        line_op(net,nodes,line,setup,later,transient_comps,models)
+        line_op(net,nodes,line,setup,later,non_linear_comp,transient_comps,models)
 
        
 
 
-def ac_analysis(net,nodes,line,setup,later,transient_comps,models):
+def ac_analysis(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     splits = line.split()
     setup.append(".ac")
     setup.append(splits[1].lower())
@@ -136,12 +140,12 @@ def ac_analysis(net,nodes,line,setup,later,transient_comps,models):
     units_start = splits[3].translate(LETTERS_ONLY)
     f_end   = float(splits[4].translate(NUMBERS_ONLY))
     units_end = splits[4].translate(LETTERS_ONLY)
-    f_start = float(f_start * MULTIPLIERS[units_start])
-    f_end = float(f_end * MULTIPLIERS[units_end])
+    f_start = float(f_start * MULTIPLIERS.get(units_start,1))
+    f_end = float(f_end * MULTIPLIERS.get(units_end,1))
     setup.append(f_start)
     setup.append(f_end)
 
-def dc_analysis(net,nodes,line,setup,later,transient_comps,models):
+def dc_analysis(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     splits = line.split()
     setup.append(".dc")
     setup.append(splits[1])
@@ -151,20 +155,20 @@ def dc_analysis(net,nodes,line,setup,later,transient_comps,models):
     units_start = splits[2].translate(LETTERS_ONLY)
     units_end = splits[3].translate(LETTERS_ONLY)
     units_step = splits[4].translate(LETTERS_ONLY)
-    S_start = float(S_start * MULTIPLIERS[units_start])
-    S_end = float(S_end * MULTIPLIERS[units_end])
-    S_step = float(S_step * MULTIPLIERS[units_step])
+    S_start = float(S_start * MULTIPLIERS.get(units_start,1))
+    S_end = float(S_end * MULTIPLIERS.get(units_end,1))
+    S_step = float(S_step * MULTIPLIERS.get(units_step,1))
     setup.append(S_start)
     setup.append(S_end)
     setup.append(S_step)
 
-def trans_analysis(net,nodes,line,setup,later,transient_comps,models):
+def trans_analysis(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     splits = line.split()
     setup.append(".tran")
     try: 
         T_start = float(splits[3].translate(NUMBERS_ONLY)) 
         units_start = splits[3].translate(LETTERS_ONLY)
-        T_start = float(T_start * MULTIPLIERS[units_start])
+        T_start = float(T_start * MULTIPLIERS.get(units_start,1))
     except IndexError:
         T_start = 0 
         
@@ -174,13 +178,13 @@ def trans_analysis(net,nodes,line,setup,later,transient_comps,models):
     units_end = splits[2].translate(LETTERS_ONLY)
     units_step = splits[1].translate(LETTERS_ONLY)
     
-    T_end = float(T_end * MULTIPLIERS[units_end])
-    T_step = float(T_step * MULTIPLIERS[units_step])
+    T_end = float(T_end * MULTIPLIERS.get(units_end,1))
+    T_step = float(T_step * MULTIPLIERS.get(units_step,1))
     setup.append(T_step)
     setup.append(T_end)
     setup.append(T_start)
 
-def diode_comp(net,nodes,line,setup,later,transient_comps,models):
+def diode_comp(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     splits = line.split()
     nodes.setdefault(splits[1],[len(nodes),"V"])
     nodes.setdefault(splits[2],[len(nodes),"V"])
@@ -209,17 +213,17 @@ def diode_comp(net,nodes,line,setup,later,transient_comps,models):
     
 
 
-def mutual_inductance(net,nodes,line,setup,later,transient_comps,models):
+def mutual_inductance(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     splits = line.split()
     mutual = float(splits[3].translate(NUMBERS_ONLY))
     units = splits[3].translate(LETTERS_ONLY)
-    mutual = float(mutual * MULTIPLIERS[units])
+    mutual = float(mutual * MULTIPLIERS.get(units,1))
     later.setdefault(splits[1],splits[0])
     later.setdefault(splits[2],splits[0])
     new_compoenet = components.MutualInductor(splits[0],splits[1],splits[2],mutual)
     net.append(new_compoenet)
 
-def models(net,nodes,line,setup,later,transient_comps,models):
+def models(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
 
     splits = line.split()
 
@@ -234,7 +238,7 @@ def models(net,nodes,line,setup,later,transient_comps,models):
     later.setdefault(splits[1],values)
     
     return
-def probe(net,nodes,line,setup,later,transient_comps,models):
+def probe(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     splits = line.split()
     
     current_probes = later.get("PROBE")
@@ -243,7 +247,7 @@ def probe(net,nodes,line,setup,later,transient_comps,models):
     current_probes.append(splits[2])
     later.update( PROBE= current_probes)
 
-def op_analysis(net,nodes,line,setup,later,transient_comps,models):
+def op_analysis(net,nodes,line,setup,later,non_linear_comp,transient_comps,models):
     setup.append(".op")
 
 
@@ -275,7 +279,7 @@ CASE = {
 
 
 
-def  build_models(models,netlist,comps_for_later):
+def  build_models(models,netlist,comps_for_later,non_linear_comp,transient_comp):
      for comp in models:
 
         name = comp.name
@@ -283,7 +287,7 @@ def  build_models(models,netlist,comps_for_later):
         Is = values[0]
         N = values[1]
         new_comp = components.diodes(name,comp.node1,comp.node2,Is,N) 
-        netlist.append(new_comp)
+        non_linear_comp.append(new_comp)
         
 
 
@@ -294,7 +298,7 @@ def  build_models(models,netlist,comps_for_later):
 def reading_file(file_name):
 
     netlist = linkedlist.LinkedList()
-    
+    non_linear_comp = linkedlist.LinkedList()
     models = linkedlist.LinkedList()
     transient_comps = linkedlist.LinkedList()
     comps_for_later = {}
@@ -313,19 +317,19 @@ def reading_file(file_name):
             #print(line) #debug
             if not line:
                 continue
-            line_op = CASE.get(line[:1])
+            line_op = CASE.get(line[:1].upper())
             if line_op == None:
                 print("no cases for " + line[:1])
                 continue
             line = line.translate(REPLACE_PARENTHESES).upper()
-            line_op(netlist,nodes,line,setup_parameters,comps_for_later,transient_comps,models)
+            line_op(netlist,nodes,line,setup_parameters,comps_for_later,non_linear_comp,transient_comps,models)
 
 
     
-    build_models(models,netlist,comps_for_later)
+    build_models(models,netlist,comps_for_later,non_linear_comp,transient_comps)
     #print(f"The later comps: {comps_for_later}" )#debug
     #print(f"The netlist: {netlist}") #debug
     print(setup_parameters) #debug
-    return netlist, nodes, setup_parameters, comps_for_later, transient_comps
+    return netlist, nodes, setup_parameters, comps_for_later, transient_comps, non_linear_comp
 
 

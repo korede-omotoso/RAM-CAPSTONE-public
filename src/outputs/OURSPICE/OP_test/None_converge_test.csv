@@ -1,2 +1,4 @@
 Nodes,Values,Units
-did not converge
+IN,4.0,V
+I_V1,-0.0033063036389648914,A
+OUT,0.6936966180801392,V

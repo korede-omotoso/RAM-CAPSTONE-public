@@ -45,7 +45,7 @@ def make_matrix(netlist,library_of_nodes, components_to_remember,non_linear_comp
     b = torch.zeros(size)
     
     for comp in netlist:
-        stamp = STAMPS.get(comp.name.translate(LETTERS_ONLY))
+        stamp = STAMPS.get(comp.name[0])
         stamp(comp,G,C,b,non_linear_components,library_of_nodes,components_to_remember)
         
     # the following code removes ground from all matrices to removes the need to check for node being GND
@@ -126,8 +126,8 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                 A = G.unsqueeze(0) + C.unsqueeze(0) * omegas.view(-1,1,1)
                 labels = list(lib_nodes.keys())   # ["0", "n2", "I_V1", "n1", "I_L1", "n3", "I_L2"]
 
-                print_matrix("C", C, row_labels=labels, col_labels=labels)
-                print_matrix("G", G, row_labels=labels, col_labels=labels)
+                #print_matrix("C", C, row_labels=labels, col_labels=labels)
+                #print_matrix("G", G, row_labels=labels, col_labels=labels)
 
                 X = torch.linalg.solve(A,b.expand(n_points, -1).unsqueeze(-1)).squeeze(-1)
                 rows = [[freq, *unknowns] for freq, unknowns in zip(freqs.tolist(), X.tolist())]
@@ -159,10 +159,9 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                 S_sweep = torch.arange(S_start, S_end + S_step / 2, S_step)
                 n_points = S_sweep.numel()
                 
-                print(f" The DC sweep: {S_sweep}")
+                
                 
                 labels = list(lib_nodes.keys())   # ["0", "n2", "I_V1", "n1", "I_L1", "n3", "I_L2"]
-                print_matrix("G", G, row_labels=labels, col_labels=labels)
  
                 if(is_newton):
                     b[source_node] -= source.value
@@ -172,7 +171,7 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                         X = torch.linalg.solve(G,b)
                         X, converged = newton.solve(non_linear_components,lib_nodes,G , b, X)
                         if converged:
-                            print(f" The b matrix = {b}")
+                            
                             writer.writerows([X.tolist()])
                         else: 
                             writer.writerows([f"@ {source.name} = {S_val} ","did not converge"])
@@ -193,7 +192,6 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
 
             X_last = torch.zeros(len(lib_nodes))
             X = X_last.clone()
-            lib_nodes.pop("0")
            
              
             
@@ -203,11 +201,10 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                 T_start = 0
             T_end = setup_parameters[2]
             T_step = setup_parameters[1]
+            labels = list(lib_nodes.keys())
            
-            
-                  
                     
-                    
+            lib_nodes.pop("0") # removing gnd for the csv cols
             with open(file_name, "a", newline="") as f:
                 writer = csv.writer(f)
                 if write_header: # ensure that the header is only written once so you can revisit the file
@@ -223,9 +220,13 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                 for comp in transient_comps:
                     comp.eval(0)
                    
-                    stamp = STAMPS.get(comp.name.translate(LETTERS_ONLY))
+                    stamp = STAMPS.get(comp.name[0])
                     stamp(comp,G,C,b,non_linear_components,lib_nodes,components_to_remember)
+
+                try: 
                     X_last[1:] = torch.linalg.solve(G[1:,1:],b[1:])
+                except torch._C._LinAlgError:
+                    X_last[1:] = torch.linalg.lstsq(G[1:, 1:], b[1:].unsqueeze(-1)).solution.squeeze(-1)
                 X_last, dc_test = newton.solve(non_linear_components,G,b,X_last)
                 if not dc_test:
                     writer.writerow([f" @ t = 0 the circuit did not converge"])
@@ -233,7 +234,7 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                     writer.writerow([T_last] + X_last[1:].tolist())                     
                 for comp in transient_comps:
 
-                    stamp = STAMPS.get("-"+comp.name.translate(LETTERS_ONLY))
+                    stamp = STAMPS.get("-"+comp.name[0])
                     stamp(comp,G,C,b,non_linear_components,lib_nodes,components_to_remember)
                
                 if not T_sweep[0]:
@@ -243,7 +244,7 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                     for comp in transient_comps:
                             comp.eval(T_val)
                             
-                            stamp = STAMPS.get(comp.name.translate(LETTERS_ONLY))
+                            stamp = STAMPS.get(comp.name[0])
                             stamp(comp,G,C,b,non_linear_components,lib_nodes,components_to_remember)
                     dt = T_val- T_last 
                     X, converged = newton.solve(non_linear_components,G+(C/dt),b+((C/dt)@X_last), X_last)
@@ -251,30 +252,32 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                     T_last = T_val
                     for comp in transient_comps:
                             
-                            stamp = STAMPS.get("-"+comp.name.translate(LETTERS_ONLY))
+                            stamp = STAMPS.get("-"+comp.name[0])
                             stamp(comp,G,C,b,non_linear_components,lib_nodes,components_to_remember)   
             return analysis_type
 
         case ".op":
+            X = torch.zeros(len(lib_nodes))
+            lib_nodes.pop("0")
+
             with open(file_name, "a", newline="") as f:
                 writer = csv.writer(f)
                 if write_header: 
                     header = ["Nodes", "Values", "Units"]
                     writer.writerow(header)
-                X = torch.linalg.solve(G[1:,1:],b[1:])
+                try: 
+                    X[1:] = torch.linalg.solve(G[1:,1:],b[1:])
+                except torch._C._LinAlgError:
+                    X[1:] = torch.linalg.lstsq(G[1:, 1:], b[1:].unsqueeze(-1)).solution.squeeze(-1)
                 if is_newton:
-                    X, converged = newton.solve(non_linear_components,G[1:,1:],b[1:],X)
+                    X, converged = newton.solve(non_linear_components,G,b,X)
                     if not converged:
                         writer.writerow([f"@ {T_val} did not converge"])
                         return
                         
-            
-               
-                    
-                print(G)
-                print(f" The b matrix = {b}")
+        
 
-                X_list = X.tolist()
+                X_list = X[1:].tolist()
                 for name, index_type in lib_nodes.items():
                     row = [ name, X_list[index_type[0]-1], index_type[1]]
                     writer.writerow(row)
@@ -310,7 +313,10 @@ def print_matrix(name, M, row_labels=None, col_labels=None, fmt="{:.4g}"):
         return f"{z.real:.3g}{z.imag:+.3g}j"
 
     n_rows = len(M)
-    n_cols = len(M[0]) if n_rows else 0
+    try:
+        n_cols = len(M[0]) 
+    except:
+        n_cols = 0
     if row_labels is None:
         row_labels = [f"r{i}" for i in range(n_rows)]
     if col_labels is None:
