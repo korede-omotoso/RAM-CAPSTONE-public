@@ -1,16 +1,14 @@
 # src/SPICE.py
+from my_timer import elapsed 
 import newton_iterations as newton
 from Stamp import STAMPS
 import torch
-import torch.nn as nn 
-import torch.nn.functional as Func
-import torch.optim as optim
-from torch.utils.data import dataloader, TensorDataset
 import string
 from pathlib import Path
 import csv
 import math
-
+import sys
+import numpy as np
 # constants aren't used anymore
 NUMBERS_ONLY = str.maketrans("","",string.ascii_letters)
 LETTERS_ONLY = str.maketrans("", "", string.digits + ".+-")
@@ -32,7 +30,7 @@ MULTIPLIERS = {
 #  maybe a list of nodes not sure yet
 def make_matrix(netlist,library_of_nodes, components_to_remember,non_linear_components):
    
-    
+
 
     
 
@@ -53,7 +51,6 @@ def make_matrix(netlist,library_of_nodes, components_to_remember,non_linear_comp
     #    C = C[1:,1:]
     #    b = b[1:]
     #    library_of_nodes.pop("0")
-
 
 
     matrices = [G,C,b]
@@ -96,42 +93,59 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
         
          
          
-        case ".ac": 
-            graph_mode = setup_parameters[1] # only doing lin for now
+        case ".ac":
+            graph_mode = setup_parameters[1]  # only doing lin for now
             n_points = int(setup_parameters[2])
             f_start = setup_parameters[3]
             f_end = setup_parameters[4]
+
 
             G = G[1:,1:]
             C = C[1:,1:]
             b = b[1:]
             lib_nodes.pop("0")
-           
 
-            with open(file_name, "a", newline="") as f:
-                
-                
-                writer = csv.writer(f)
-                if write_header: # ensure that the header is only written once so you can revisit the file
-                    header = ["frequency (Hz)"] + [f" {i} ({lib_nodes.get(i)[1]})" for i in lib_nodes]
-                    writer.writerow(header)
-                freqs = torch.linspace(f_start,f_end,n_points)
-                omegas = 1.0j* 2*math.pi * freqs.to(torch.complex128)
-                # Chnages them so allow complex numbers
-                # G and b don't need this but might aswell to keep it consistent
-                G = G.to(torch.complex128)
-                C = C.to(torch.complex128)
-                b = b.to(torch.complex128)
+            freqs = torch.linspace(f_start, f_end, n_points)
+            omegas = 1.0j * 2 * math.pi * freqs.to(torch.complex128)
+            # Changes them so allow complex numbers
+            
+            #G = G.to(torch.complex128)
+            C = C.to(torch.complex128)
+            b = b.to(torch.complex128)
 
-                A = G.unsqueeze(0) + C.unsqueeze(0) * omegas.view(-1,1,1)
-                labels = list(lib_nodes.keys())   # ["0", "n2", "I_V1", "n1", "I_L1", "n3", "I_L2"]
 
-                #print_matrix("C", C, row_labels=labels, col_labels=labels)
-                #print_matrix("G", G, row_labels=labels, col_labels=labels)
+            A = G.unsqueeze(0) + C.unsqueeze(0) * omegas.view(-1, 1, 1)
 
-                X = torch.linalg.solve(A,b.expand(n_points, -1).unsqueeze(-1)).squeeze(-1)
-                rows = [[freq, *unknowns] for freq, unknowns in zip(freqs.tolist(), X.tolist())]
-                writer.writerows(rows)
+
+            # labels = list(lib_nodes.keys())   # ["0", "n2", "I_V1", "n1", "I_L1", "n3", "I_L2"]
+            # print_matrix("C", C, row_labels=labels, col_labels=labels)
+            # print_matrix("G", G, row_labels=labels, col_labels=labels)
+
+            X = torch.linalg.solve(A, b.expand(n_points, -1).unsqueeze(-1)).squeeze(-1)
+
+
+            X_np = X.detach().cpu().numpy()       # (n_points, n) complex
+            header = ["frequency (Hz)"] + [f"{i} ({lib_nodes[i][1]})" for i in lib_nodes]
+
+            X_np = X.cpu().numpy()
+            n_unknowns = X_np.shape[1]
+
+            # Columns: freq, real1, imag1, real2, imag2, ...
+            out = np.empty((n_points, 1 + 2 * n_unknowns))
+            out[:, 0] = freqs.cpu().numpy()
+            out[:, 1::2] = X_np.real
+            out[:, 2::2] = X_np.imag
+
+            # Each real/imag pair is written into a single cell
+            row_fmt = "%.10g" + ",(%.10g%+.10gj)" * n_unknowns + "\n"
+            chunk = 10_000
+
+            with open(file_name, "w", newline="") as f:
+                f.write(",".join(header) + "\n")
+                for start in range(0, n_points, chunk):
+                    rows = out[start:start + chunk].tolist()
+                    f.write("".join([row_fmt % tuple(r) for r in rows]))
+
             return analysis_type
         case ".dc":
             source = components_to_remember.get(setup_parameters[1])
@@ -150,18 +164,16 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                 source_node = source.node2 -1
             
 
-            with open(file_name, "a", newline="") as f:
+            with open(file_name, "w", newline="") as f:
                 writer = csv.writer(f)
-                if write_header: # ensure that the header is only written once so you can revisit the file
-                    header = [f" {i} ({lib_nodes.get(i)[1]})" for i in lib_nodes]
-                    writer.writerow(header)
+                header = [f" {i} ({lib_nodes.get(i)[1]})" for i in lib_nodes]
+                writer.writerow(header)
 
                 S_sweep = torch.arange(S_start, S_end + S_step / 2, S_step)
                 n_points = S_sweep.numel()
                 
                 
                 
-                labels = list(lib_nodes.keys())   # ["0", "n2", "I_V1", "n1", "I_L1", "n3", "I_L2"]
  
                 if(is_newton):
                     b[source_node] -= source.value
@@ -205,11 +217,11 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
            
                     
             lib_nodes.pop("0") # removing gnd for the csv cols
-            with open(file_name, "a", newline="") as f:
+            with open(file_name, "w", newline="") as f:
                 writer = csv.writer(f)
-                if write_header: # ensure that the header is only written once so you can revisit the file
-                    header =  ["Time (s)"] + [f" {i} ({lib_nodes.get(i)[1]})" for i in lib_nodes]
-                    writer.writerow(header)
+                 # ensure that the header is only written once so you can revisit the file
+                header =  ["Time (s)"] + [f" {i} ({lib_nodes.get(i)[1]})" for i in lib_nodes]
+                writer.writerow(header)
                 T_last = T_start 
                 T_sweep = torch.arange(T_start,T_end + T_step/2, T_step)
                 n_points = int(round((T_end - T_start)/T_step))
@@ -260,22 +272,22 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
             X = torch.zeros(len(lib_nodes))
             lib_nodes.pop("0")
 
-            with open(file_name, "a", newline="") as f:
+
+            try: 
+                X[1:] = torch.linalg.solve(G[1:,1:],b[1:])
+            except torch._C._LinAlgError:
+                X[1:] = torch.linalg.lstsq(G[1:, 1:], b[1:].unsqueeze(-1)).solution.squeeze(-1)
+            if is_newton:
+                X, converged = newton.solve(non_linear_components,G,b,X)
+                if not converged:
+                    writer.writerow([f"@ {T_val} did not converge"])
+                    return
+            print(f"Matrix solved at {elapsed():.3f} s ")
+            with open(file_name, "w", newline="") as f:
                 writer = csv.writer(f)
-                if write_header: 
-                    header = ["Nodes", "Values", "Units"]
-                    writer.writerow(header)
-                try: 
-                    X[1:] = torch.linalg.solve(G[1:,1:],b[1:])
-                except torch._C._LinAlgError:
-                    X[1:] = torch.linalg.lstsq(G[1:, 1:], b[1:].unsqueeze(-1)).solution.squeeze(-1)
-                if is_newton:
-                    X, converged = newton.solve(non_linear_components,G,b,X)
-                    if not converged:
-                        writer.writerow([f"@ {T_val} did not converge"])
-                        return
-                        
-        
+
+                header = ["Nodes", "Values", "Units"]
+                writer.writerow(header)
 
                 X_list = X[1:].tolist()
                 for name, index_type in lib_nodes.items():

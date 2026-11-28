@@ -61,7 +61,8 @@ class Transient(Component):
     def __init__(self, name, node1, node2, typ, values):
         super().__init__(name, node1, node2)
         self.typ = typ
-        self.values = values 
+        self.values =values
+
         self.index = 2
         self.value = 0
         self.func = {
@@ -72,7 +73,7 @@ class Transient(Component):
         }[typ]
     """
     Convetions
-    PULSE (V_initial, V_pulse, T_rise, T_fall, Pulse_width, periode)
+    PULSE (V_initial, V_pulse, T_rise, Time_delay T_fall, Pulse_width, periode)
     SIN   (V_offset, V_amplitude, frequency)
     EXP   (V_initial, V_peak, rise_delay1, rise_time_constant1, rise_delay2, rise_time_constant2 ) 
     PWL   (time1, V1) these repeat mutliple times 
@@ -82,6 +83,7 @@ class Transient(Component):
         return self.value
    
     def PULSE(self, time):
+
         V1, V2, TR, TD, TF, PW, PER = self.values
          
         time = time - TD % PER if PER > 0 else time 
@@ -89,7 +91,7 @@ class Transient(Component):
         if time < 0: # TD is this 0 because it has been subbed out already
             self.value = V1
             return self.value           
-        if time < TR:
+        elif time < TR:
             self.value = V1 + (V2 - V1) * (time / TR) if TR else V2
             return self.value 
         elif time < TR + PW:
@@ -118,7 +120,6 @@ class Transient(Component):
         vals = self.values
         i = self.index
         last = len(vals) - 2
-
 
 
         if time <= vals[0]:

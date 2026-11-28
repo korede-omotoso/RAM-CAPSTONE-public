@@ -41,9 +41,10 @@ def transient_components(net,nodes,line,setup,later,non_linear_comp,transient_co
     
     
     """
-    
+   
 
     if splits[4] in {"SIN", "PULSE", "EXP","PWL"}:
+    
         p = 5
     else:
         p = 4 
@@ -51,6 +52,7 @@ def transient_components(net,nodes,line,setup,later,non_linear_comp,transient_co
         value = float(splits[i+p].translate(NUMBERS_ONLY))
         units = splits[i+p].translate(LETTERS_ONLY)
         value = float (value * MULTIPLIERS.get(units,1))
+
         complex_parameters.append(value) 
     new_component = components.Transient(splits[0],nodes[splits[1]][0],nodes[splits[2]][0],splits[p-1],complex_parameters)
 
