@@ -28,12 +28,7 @@ MULTIPLIERS = {
 #  This function take a netlist and returns the matrices G, C, and b, 
 #  a library of components of all
 #  maybe a list of nodes not sure yet
-def make_matrix(netlist,library_of_nodes, components_to_remember,non_linear_components):
-   
-
-
-    
-
+def make_matrix(netlist,library_of_nodes, components_to_remember):
 
     size = len(library_of_nodes)
     # GX + sCX = b
@@ -44,7 +39,7 @@ def make_matrix(netlist,library_of_nodes, components_to_remember,non_linear_comp
     
     for comp in netlist:
         stamp = STAMPS.get(comp.name[0])
-        stamp(comp,G,C,b,non_linear_components,library_of_nodes,components_to_remember)
+        stamp(comp,G,C,b,library_of_nodes,components_to_remember)
         
     # the following code removes ground from all matrices to removes the need to check for node being GND
     #    G = G[1:,1:]
@@ -56,13 +51,11 @@ def make_matrix(netlist,library_of_nodes, components_to_remember,non_linear_comp
     matrices = [G,C,b]
     """
     I need a if check that if there is non-leaner components
-    
-    
     """
     
     # Needs to retun a dictioanry of the all the unknown variables
     
-    return matrices, library_of_nodes,non_linear_components
+    return matrices
 
 def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, results_file_name,components_to_remember,transient_comps): 
     """
@@ -80,7 +73,6 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
  
     file_name = Path(__file__).parent / results_file_name # this is file_path_out
     write_header = not file_name.exists() or file_name.stat().st_size == 0
-
 
     is_newton = True if non_linear_components.__len__() > 0 else False
 
@@ -213,7 +205,7 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                 T_start = 0
             T_end = setup_parameters[2]
             T_step = setup_parameters[1]
-            labels = list(lib_nodes.keys())
+            #labels = list(lib_nodes.keys())
            
                     
             lib_nodes.pop("0") # removing gnd for the csv cols
@@ -233,7 +225,7 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                     comp.eval(0)
                    
                     stamp = STAMPS.get(comp.name[0])
-                    stamp(comp,G,C,b,non_linear_components,lib_nodes,components_to_remember)
+                    stamp(comp,G,C,b,lib_nodes,components_to_remember)
 
                 try: 
                     X_last[1:] = torch.linalg.solve(G[1:,1:],b[1:])
@@ -247,17 +239,17 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                 for comp in transient_comps:
 
                     stamp = STAMPS.get("-"+comp.name[0])
-                    stamp(comp,G,C,b,non_linear_components,lib_nodes,components_to_remember)
+                    stamp(comp,G,b,lib_nodes)
                
                 if not T_sweep[0]:
                     T_sweep = T_sweep[1:]
                 
                 for T_val in T_sweep:
                     for comp in transient_comps:
-                            comp.eval(T_val)
+                        comp.eval(T_val)
                             
-                            stamp = STAMPS.get(comp.name[0])
-                            stamp(comp,G,C,b,non_linear_components,lib_nodes,components_to_remember)
+                        stamp = STAMPS.get("+"+comp.name[0])
+                        stamp(comp,G,b,lib_nodes)
                     dt = T_val- T_last 
                     X, converged = newton.solve(non_linear_components,G+(C/dt),b+((C/dt)@X_last), X_last)
                     writer.writerow([T_val.item()] + X[1:].tolist())
@@ -265,7 +257,7 @@ def data_calculation(G, C, b, setup_parameters,lib_nodes,non_linear_components, 
                     for comp in transient_comps:
                             
                             stamp = STAMPS.get("-"+comp.name[0])
-                            stamp(comp,G,C,b,non_linear_components,lib_nodes,components_to_remember)   
+                            stamp(comp,G,b,lib_nodes)   
             return analysis_type
 
         case ".op":
