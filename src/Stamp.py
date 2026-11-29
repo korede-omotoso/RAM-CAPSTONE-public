@@ -1,5 +1,5 @@
 
-import components
+
 """
 
 Stamps for all cases
@@ -14,7 +14,7 @@ y = j'
 
 
 
-def stamp_resistor(comp,G,C,b,non_lin_comp,nodes,comps_to_remember): # N = current_modified_node
+def stamp_resistor(comp,G,C,b,nodes,comps_to_remember):
     i = comp.node1
     j = comp.node2
     val = 1/comp.value
@@ -25,7 +25,7 @@ def stamp_resistor(comp,G,C,b,non_lin_comp,nodes,comps_to_remember): # N = curre
     G[i,j] -= val
     G[j,i] -= val
 
-def stamp_capacitor(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
+def stamp_capacitor(comp,G,C,b,nodes,comps_to_remember):
     i = comp.node1
     j = comp.node2
     val = comp.value
@@ -36,7 +36,7 @@ def stamp_capacitor(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
     C[i,j] -= val
     C[j,i] -= val
 
-def stamp_inductor (comp,G,C,b,non_lin_comp,nodes,comps_to_remember): 
+def stamp_inductor (comp,G,C,b,nodes,comps_to_remember): 
     if comp.name in comps_to_remember:
         comps_to_remember[comp.name] = comp
 
@@ -51,7 +51,7 @@ def stamp_inductor (comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
     G[N,j] -= 1
     
 
-def stamp_volt_source(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
+def stamp_volt_source(comp,G,C,b,nodes,comps_to_remember):
     i = comp.node1
     j = comp.node2
     N = nodes.get("I_"+comp.name)[0]
@@ -61,14 +61,38 @@ def stamp_volt_source(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
     b[N] += val
     G[j,N] -= 1
     G[N,j] -= 1
-def stamp_current_source(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
+
+def add_stamp_volt_source(comp,G,b,nodes):
+    N = nodes.get("I_"+comp.name)[0]
+    b[N] += comp.value
+
+def rev_stamp_volt_source(comp,G,b,nodes):
+    N = nodes.get("I_"+comp.name)[0]
+    b[N] -= comp.value
+
+
+def stamp_current_source(comp,G,C,b,nodes,comps_to_remember):
+    i = comp.node1 
+    j = comp.node2 
+    val = comp.value
+    b[i] -= val
+    b[j] += val
+
+def add_stamp_current_source(comp,G,b,nodes):
+    i = comp.node1 
+    j = comp.node2 
+    val = comp.value
+    b[i] -= val
+    b[j] += val
+
+def rev_stamp_current_source(comp,G,b,nodes):
     i = comp.node1 
     j = comp.node2 
     val = comp.value
     b[i] += val
     b[j] -= val
 
-def stamp_voltage_controlled_voltage_source(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
+def stamp_voltage_controlled_voltage_source(comp,G,C,b,nodes,comps_to_remember):
     i = comp.node1 
     j = comp.node2 
     x = comp.control_node1 
@@ -86,7 +110,7 @@ def stamp_voltage_controlled_voltage_source(comp,G,C,b,non_lin_comp,nodes,comps_
 
 
     
-def stamp_voltage_controlled_current_source(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
+def stamp_voltage_controlled_current_source(comp,G,C,b,nodes,comps_to_remember):
     i = comp.node1
     j = comp.node2 
     x = comp.control_node1
@@ -99,7 +123,7 @@ def stamp_voltage_controlled_current_source(comp,G,C,b,non_lin_comp,nodes,comps_
     G[j,x] -= gain
     G[j,y] += gain
 
-def stamp_current_controlled_current_source(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
+def stamp_current_controlled_current_source(comp,G,C,b,nodes,comps_to_remember):
     i = comp.node1
     j = comp.node2
     x = comp.control_node1
@@ -113,7 +137,7 @@ def stamp_current_controlled_current_source(comp,G,C,b,non_lin_comp,nodes,comps_
     G[N,x] += 1
     G[N,y] -= 1
 
-def stamp_current_controlled_volatage_source(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
+def stamp_current_controlled_volatage_source(comp,G,C,b,nodes,comps_to_remember):
     i = comp.node1 
     j = comp.node2
     x = comp.control_node1 
@@ -131,7 +155,7 @@ def stamp_current_controlled_volatage_source(comp,G,C,b,non_lin_comp,nodes,comps
     G[N2,j] -= 1
     G[N2,N1] -= gain
 
-def stamp_mutual_inductor(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
+def stamp_mutual_inductor(comp,G,C,b,nodes,comps_to_remember):
     induct1 = comps_to_remember.get(comp.induct1)
     induct2 = comps_to_remember.get(comp.induct2)
 
@@ -155,19 +179,29 @@ def stamp_mutual_inductor(comp,G,C,b,non_lin_comp,nodes,comps_to_remember):
     C[N2,N1] -= mutual
     C[N2,N2] -= induct2.value
 
-def stamp_diode(comp,G,C,b,non_lin_comp,nodes,comps_to_remember_remember):
-    # i = comp.node1
-    # j = comp.node2
-    # gd = comp.calc_gd(comp.V_guess)
-    # Id = comp.calc_Id(comp.V_guess)
-    # Ieq = comp.calc_Ieq(gd,comp.V_guess,Id)
-    # G[i,i] += gd
-    # G[i,j] -= gd
-    # G[j,j] += gd
-    # G[j,i] -= gd
-    # b[i] -= Ieq
-    # b[j] += Ieq
-    non_lin_comp.append(comp)
+def stamp_diode(comp,G,b):
+    i = comp.node1
+    j = comp.node2
+    gd = comp.gd
+    Ieq = comp.Ieq
+    G[i,i] += gd
+    G[i,j] -= gd
+    G[j,j] += gd
+    G[j,i] -= gd
+    b[i] -= Ieq
+    b[j] += Ieq
+
+def rev_stamp_diode(comp,G,b):
+    i = comp.node1
+    j = comp.node2
+    gd = comp.gd
+    Ieq = comp.Ieq
+    G[i,i] -= gd
+    G[i,j] += gd
+    G[j,j] -= gd
+    G[j,i] += gd
+    b[i] += Ieq
+    b[j] -= Ieq
 
    
  
@@ -184,7 +218,11 @@ STAMPS = {
     "H" : stamp_current_controlled_volatage_source,
     "K" : stamp_mutual_inductor,
     "D" : stamp_diode,
-
+    "+I": add_stamp_current_source,
+    "+V": add_stamp_volt_source,
+    "-V": rev_stamp_volt_source,
+    "-I": rev_stamp_current_source,
+    "-D": rev_stamp_diode
 
     
 }

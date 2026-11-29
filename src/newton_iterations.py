@@ -1,61 +1,46 @@
 import torch
+from Stamp import STAMPS 
 
 # only works with diodes
-def slove(non_linear_components, lib_of_node, G, b, X):
+def solve(non_linear_components, G, b, X):
     tolerence = 1e-6 
     max_iter = 100
 
+    X_new = X.clone()
 
-
-    X = X.clone()
-    G_it = G.clone()
-    b_it = b.clone()
+ 
 
 
     #could add an index to make ground in X
     for it in range(max_iter):
         for comp in non_linear_components:
-            i = comp.node1 - 1              
-            j = comp.node2 - 1
-            
-        
-            Vi = X[i]
-            Vj = X[j] if j >= 0 else 0.0
+            Vi = X[comp.node1]
+            Vj = X[comp.node2] 
             comp.V_guess = Vi - Vj  
             
 
-            comp.calc_Ieq(comp.calc_gd(comp.V_guess), comp.V_guess, comp.calc_Id(comp.V_guess)) 
-
+            comp.calc_values(comp.V_guess)
+            stamp = STAMPS.get(comp.name[0])
+            stamp(comp,G,b)
             
-            G_it[i, i] += comp.gd
-            b_it[i]    -= comp.Ieq
-            if j >= 0:
-                G_it[j, j] += comp.gd
-                b_it[j]    += comp.Ieq
-                G_it[i, j] -= comp.gd
-                G_it[j, i] -= comp.gd
 
         try:
-            X_new = torch.linalg.solve(G_it, b_it)
+            X_new[1:] = torch.linalg.solve(G[1:,1:], b[1:])
+        except torch._C._LinAlgError:
+            X_new[1:] = torch.linalg.lstsq(G[1:, 1:], b[1:].unsqueeze(-1)).solution.squeeze(-1)
         except RuntimeError:
-            raise RuntimeError("did not converge")
+            return X, False
+
+        for comp in non_linear_components:
+            stamp = STAMPS.get("-"+comp.name[0])
+            stamp(comp,G,b)
         
         if (X_new - X).abs().max().item() < tolerence:
             return X_new, True
         X = X_new
     
-        for comp in non_linear_components:
-            i = comp.node1 - 1              
-            j = comp.node2 - 1          
 
-            G_it[i, i] -= comp.gd
-            b_it[i]    += comp.Ieq
-            if j >= 0:
-                G_it[j, j] -= comp.gd
-                b_it[j]    -= comp.Ieq
-                G_it[i, j] += comp.gd
-                G_it[j, i] += comp.gd
-
+ 
 
 
     return X, False
